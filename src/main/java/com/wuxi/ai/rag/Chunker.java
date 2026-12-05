@@ -68,8 +68,15 @@ public final class Chunker {
                 }
 
                 if (cleaner.isHeading(line)) {
-                    // 标题变化 → 先把上一节结算掉
-                    seq = flush(chunks, doc, buffer, bufferPages, chapter, section, seq, imagesByPage);
+                    // 标题变化 → 结算上一节，且【不做重叠】。
+                    //
+                    // 重叠是为「同一节内被长度上限切断的句子」服务的。
+                    // 跨章节重叠只会把上一节的尾巴（往往是图注、表格残片）
+                    // 带进下一节的开头，污染新一节的内容。
+                    // 曾经这里传了 carryOverlap=true，导致每一节都以
+                    // "图 2-7 J3轴可调限位图" 之类的上一节残留开头。
+                    seq = flush(chunks, doc, buffer, bufferPages, chapter, section, seq,
+                            imagesByPage, false);
 
                     if (isChapterLevel(line)) {
                         chapter = line;
@@ -88,7 +95,9 @@ public final class Chunker {
                     bufferPages[1] = page.number();
 
                     if (buffer.length() > 0 && buffer.length() + piece.length() + 1 > maxChars) {
-                        seq = flush(chunks, doc, buffer, bufferPages, chapter, section, seq, imagesByPage);
+                        // 长度切断：同一节内，保留重叠
+                        seq = flush(chunks, doc, buffer, bufferPages, chapter, section, seq,
+                                imagesByPage, true);
                         bufferPages[0] = page.number();
                         bufferPages[1] = page.number();
                     }
@@ -96,7 +105,8 @@ public final class Chunker {
                 }
             }
         }
-        flush(chunks, doc, buffer, bufferPages, chapter, section, seq, imagesByPage);
+        // 收尾结算：后面没有内容了，重不重叠都无所谓
+        flush(chunks, doc, buffer, bufferPages, chapter, section, seq, imagesByPage, true);
 
         return List.copyOf(chunks);
     }
@@ -104,7 +114,7 @@ public final class Chunker {
     /** 把 buffer 结算成一个 chunk，返回新的 seq */
     private int flush(List<Chunk> chunks, SourceDocument doc, StringBuilder buffer,
                       int[] bufferPages, String chapter, String section, int seq,
-                      Map<Integer, List<String>> imagesByPage) {
+                      Map<Integer, List<String>> imagesByPage, boolean carryOverlap) {
         if (buffer.length() == 0) {
             return seq;
         }
@@ -132,9 +142,9 @@ public final class Chunker {
                 section.isEmpty() ? chapter : section, startPage, endPage, text,
                 imagesFor(imagesByPage, startPage, endPage)));
 
-        // 保留尾部做重叠（仅同一节内有意义）
+        // 保留尾部做重叠（仅同一节内、且是长度切断时才有意义）
         String tail = "";
-        if (overlapChars > 0 && body.length() > overlapChars) {
+        if (carryOverlap && overlapChars > 0 && body.length() > overlapChars) {
             tail = body.substring(body.length() - overlapChars);
             int cut = tail.indexOf('\n');
             if (cut >= 0) {

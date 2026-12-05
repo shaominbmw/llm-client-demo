@@ -57,6 +57,8 @@ public final class PgVectorStore implements AutoCloseable {
     public void ensureSchema(int dim) throws SQLException {
         try (Statement st = conn.createStatement()) {
             st.execute("CREATE EXTENSION IF NOT EXISTS vector");
+            // pg_trgm：三元组模糊匹配，让中文/英文都能做"近似词"检索
+            st.execute("CREATE EXTENSION IF NOT EXISTS pg_trgm");
 
             st.execute("""
                     CREATE TABLE IF NOT EXISTS documents (
@@ -90,6 +92,12 @@ public final class PgVectorStore implements AutoCloseable {
             st.execute("""
                     CREATE INDEX IF NOT EXISTS idx_chunks_embedding
                       ON chunks USING hnsw (embedding vector_cosine_ops)
+                    """);
+
+            // 关键词检索用的三元组索引
+            st.execute("""
+                    CREATE INDEX IF NOT EXISTS idx_chunks_content_trgm
+                      ON chunks USING gin (content gin_trgm_ops)
                     """);
         }
         conn.commit();
@@ -196,6 +204,87 @@ public final class PgVectorStore implements AutoCloseable {
                             rs.getString("content"),
                             parseJsonArray(rs.getString("images")),
                             rs.getDouble("score")));
+                }
+            }
+        }
+        return hits;
+    }
+
+    /**
+     * 统计 token 在多少 chunk 里出现过（document frequency）。
+     *
+     * 为什么要这个：token 的"稀有度"决定它的区分能力。
+     *   "J1"       出现在 40+ 个 chunk  → 命中它说明不了什么，权重应该很低
+     *   "M12x25"   只出现在 3 个 chunk  → 命中它几乎可以锁定答案，权重应该很高
+     * 这正是 BM25 里 IDF 的思想：越少见的词，信息量越大。
+     */
+    public int documentFrequency(String token) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(
+                "SELECT count(*) FROM chunks WHERE content ILIKE ?")) {
+            ps.setString(1, "%" + token + "%");
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getInt(1) : 0;
+            }
+        }
+    }
+
+    /**
+     * 关键词检索：按 token 命中的加权和排序。
+     *
+     * @param tokens  已过滤过的硬 token（稀有、有区分度）
+     * @param weights 与 tokens 一一对应的权重（通常 = 1/df）
+     */
+    public List<Hit> tokenSearch(List<String> tokens, List<Double> weights, int limit) throws SQLException {
+        if (tokens == null || tokens.isEmpty()) {
+            return List.of();
+        }
+        if (tokens.size() != weights.size()) {
+            throw new IllegalArgumentException("tokens 与 weights 数量必须一致");
+        }
+
+        StringBuilder sql = new StringBuilder("""
+                SELECT id, doc_id, seq, section, start_page, end_page, content, images,
+                """);
+        sql.append("(");
+        for (int i = 0; i < tokens.size(); i++) {
+            if (i > 0) {
+                sql.append(" + ");
+            }
+            sql.append("CASE WHEN content ILIKE ? THEN ? ELSE 0 END");
+        }
+        sql.append(") AS kw_score FROM chunks WHERE (");
+        for (int i = 0; i < tokens.size(); i++) {
+            if (i > 0) {
+                sql.append(" OR ");
+            }
+            sql.append("content ILIKE ?");
+        }
+        sql.append(") ORDER BY kw_score DESC LIMIT ?");
+
+        List<Hit> hits = new ArrayList<>();
+        try (PreparedStatement ps = conn.prepareStatement(sql.toString())) {
+            int p = 1;
+            for (int i = 0; i < tokens.size(); i++) {
+                ps.setString(p++, "%" + tokens.get(i) + "%");
+                ps.setDouble(p++, weights.get(i));
+            }
+            for (String t : tokens) {
+                ps.setString(p++, "%" + t + "%");
+            }
+            ps.setInt(p, limit);
+
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    hits.add(new Hit(
+                            rs.getString("id"),
+                            rs.getString("doc_id"),
+                            rs.getInt("seq"),
+                            rs.getString("section"),
+                            rs.getInt("start_page"),
+                            rs.getInt("end_page"),
+                            rs.getString("content"),
+                            parseJsonArray(rs.getString("images")),
+                            rs.getDouble("kw_score")));
                 }
             }
         }
