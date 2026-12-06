@@ -101,8 +101,9 @@
     <h1>设备维护知识助手</h1>
     <div class="sub">
       <span class="pill">bge-m3 向量检索</span>
+      <span class="pill">bge-reranker 精排</span>
       <span class="pill">DeepSeek 生成</span>
-      <span class="pill">212 个知识片段</span>
+      <span class="pill" id="pillChunks">…</span>
     </div>
   </header>
 
@@ -166,6 +167,21 @@ q.addEventListener("input", update);
 q.addEventListener("keydown", e => {
   if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); ask(); }
 });
+
+// 启动时拉一次知识库规模，避免数字写死后过期
+fetch("/api/health").then(r => r.json()).then(d => {
+  if (typeof d.chunks === "number") {
+    document.getElementById("pillChunks").textContent = d.chunks + " 个知识片段";
+  }
+}).catch(() => {});
+
+// 支持 ?q=问题 直接提问（方便演示和截图）
+const preset = new URLSearchParams(location.search).get("q");
+if (preset) {
+  q.value = preset;
+  update();
+  setTimeout(ask, 200);
+}
 
 btn.addEventListener("click", ask);
 

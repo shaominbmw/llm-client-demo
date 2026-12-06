@@ -101,6 +101,7 @@ public final class RagServer {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("status", "ok");
             m.put("model", service.llm().provider() + "/" + service.llm().defaultModel());
+            m.put("chunks", service.chunkCount());
             sendJson(ex, 200, m);
         });
 

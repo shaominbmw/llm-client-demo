@@ -98,6 +98,15 @@ public final class RagService implements AutoCloseable {
         return llm;
     }
 
+    /** 知识库里的 chunk 总数，用于前端展示 */
+    public int chunkCount() {
+        try {
+            return store.count();
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
     /**
      * 回答一个问题。
      *
