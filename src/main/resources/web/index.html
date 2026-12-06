@@ -73,6 +73,8 @@
   .src .top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
   .src .name { color: #8ab4f8; font-size: 12.5px; }
   .src .score { color: #4ade80; font-weight: 600; font-size: 12px; white-space: nowrap; }
+  .src .bar { height: 4px; background: #1f2a3d; border-radius: 2px; margin: 4px 0 6px; overflow: hidden; }
+  .src .fill { height: 100%; background: linear-gradient(90deg, #2f6fd0, #4ade80); border-radius: 2px; }
   .src .meta { color: #6b7a94; font-size: 11.5px; margin: 3px 0 6px; }
   .src .text { color: #a9b6c9; font-size: 12.5px; line-height: 1.6; }
 
@@ -202,16 +204,20 @@ async function ask() {
     }
 
     const total = performance.now() - t0;
-    stats.textContent = `总计 ${(total/1000).toFixed(1)}s ｜ 向量化 ${data.embedMs}ms ｜ 检索 ${data.searchMs}ms ｜ 生成 ${data.llmMs}ms ｜ ${data.tokens} tokens`;
+    const rerankPart = data.reranked
+      ? `精排 ${data.rerankMs}ms ｜ `
+      : `精排 <span style="color:#d9a441">已降级</span> ｜ `;
+    stats.innerHTML = `总计 ${(total/1000).toFixed(1)}s ｜ 向量化 ${data.embedMs}ms ｜ 召回 ${data.searchMs}ms ｜ ${rerankPart}生成 ${data.llmMs}ms ｜ ${data.tokens} tokens`;
 
     if (data.sources && data.sources.length) {
       sourceList.innerHTML = data.sources.map((s, i) => `
         <div class="src">
           <div class="top">
             <span class="name">[${i+1}] ${esc(s.doc)}</span>
-            <span class="score">${(s.score*100).toFixed(1)}%</span>
+            <span class="score" title="精排分数（模型判断这段是否真的回答了问题）">${s.score.toFixed(2)}</span>
           </div>
-          <div class="meta">${esc(s.pages)} ｜ ${esc(s.section)}</div>
+          <div class="bar"><div class="fill" style="width:${Math.min(100, s.score*100).toFixed(0)}%"></div></div>
+          <div class="meta">${esc(s.pages)} ｜ ${esc(s.section)} ｜ 召回相似度 ${(s.retrievalScore*100).toFixed(1)}%</div>
           <div class="text">${esc(s.snippet)}</div>
         </div>`).join("");
       sources.classList.add("show");

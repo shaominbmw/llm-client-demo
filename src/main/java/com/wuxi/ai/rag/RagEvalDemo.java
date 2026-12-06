@@ -3,13 +3,9 @@ package com.wuxi.ai.rag;
 import java.util.List;
 
 /**
- * 检索评测：用固定问题集量化对比不同检索策略。
+ * 检索评测：量化对比「纯向量 / 混合 / 精排」各种组合。
  *
- * ── 为什么必须做 ──
- *   第一版混合检索看起来"更高级"，实际比纯向量更差。
- *   没有评测集，你根本发现不了，只会觉得"好像差不多"。
- *
- * ── 评测设计上踩过的两个坑（都写在这里，避免重犯）──
+ * ── 评测设计上踩过的三个坑（都写在这里，避免重犯）──
  *
  *   坑 1：只用一个答案标记
  *     「控制柜安装要预留多少空间」在手册里有三处正确答案：
@@ -23,6 +19,11 @@ import java.util.List;
  *     「本体的防护等级」正确答案在 ER50 手册（IP65 手腕 / IP54 其它）。
  *     但控制柜手册里也有 "IP54"，会被误判为命中。
  *     → 每题必须指定期望文档，两者同时满足才算命中。
+ *
+ *   坑 3：指标下降不等于效果变差
+ *     修复 Chunker 的跨节重叠后，指标从 80% 掉到 70%——
+ *     原因是之前靠"重叠带过来的假命中"，修复后消失了。
+ *     实际检索质量没变。必须人工看内容，不能只看数字。
  *
  * ── 指标 ──
  *   Hit@1 / Hit@3 / Hit@5 —— 前 K 名里有没有正确答案
@@ -61,14 +62,17 @@ public final class RagEvalDemo {
             c("控制柜的防护等级", EC3, "IP54", "IP65")
     );
 
+    /** 最终给模型几条 */
     private static final int TOP_K = 5;
+    /** 精排的候选池大小 */
+    private static final int RECALL_N = 10;
 
-    /** 检索候选（只保留评测需要的字段） */
     private record Cand(String docId, String content) {
     }
 
     public static void main(String[] args) throws Exception {
         Embedder embedder = OpenAiCompatibleEmbedder.local();
+        Reranker reranker = HttpReranker.local();
 
         try (PgVectorStore store = PgVectorStore.local()) {
             store.ensureSchema(embedder.dimension());
@@ -76,37 +80,43 @@ public final class RagEvalDemo {
             System.out.println("==== 检索评测 ====");
             System.out.println("语料: " + store.count() + " 个 chunk");
             System.out.println("问题数: " + CASES.size() + "，指标: Hit@1 / Hit@3 / Hit@5 / MRR");
-            System.out.println("判定规则: 文档来源 + 答案标记 同时满足");
+            System.out.println("判定: 文档来源 + 答案标记 同时满足");
+            System.out.println("召回池: " + RECALL_N + "，最终返回: " + TOP_K);
             System.out.println();
 
-            runConfig(store, embedder, "纯向量（基线）", 1.0, 0.0);
-            runConfig(store, embedder, "混合 等权", 1.0, 1.0);
-            runConfig(store, embedder, "混合 关键词降权", 1.0, 0.5);
+            runConfig(store, embedder, null, "① 纯向量（无精排）", 1.0, 0.0);
+            runConfig(store, embedder, null, "② 混合（无精排）", 1.0, 1.0);
+            runConfig(store, embedder, reranker, "③ 纯向量 + 精排", 1.0, 0.0);
+            runConfig(store, embedder, reranker, "④ 混合 + 精排", 1.0, 1.0);
         }
     }
 
-    private static void runConfig(PgVectorStore store, Embedder embedder,
+    private static void runConfig(PgVectorStore store, Embedder embedder, Reranker reranker,
                                   String name, double vw, double kw) throws Exception {
-        System.out.println("─".repeat(76));
-        System.out.println("配置: " + name + String.format("  (向量 %.1f, 关键词 %.1f)", vw, kw));
-        System.out.println("─".repeat(76));
+        System.out.println("─".repeat(78));
+        System.out.println("配置: " + name
+                + String.format("  (向量 %.1f, 关键词 %.1f, 精排 %s)", vw, kw,
+                reranker == null ? "关" : "开"));
+        System.out.println("─".repeat(78));
+
+        HybridSearcher recall = new HybridSearcher(store, embedder).weights(vw, kw);
+        RetrievalPipeline pipeline = new RetrievalPipeline(recall, reranker, RECALL_N, TOP_K);
 
         int hit1 = 0;
         int hit3 = 0;
         int hit5 = 0;
         double mrr = 0;
+        long totalRecallMs = 0;
+        long totalRerankMs = 0;
 
         for (Case cs : CASES) {
-            List<Cand> cands;
-            if (kw == 0) {
-                float[] qv = embedder.embed(cs.question());
-                cands = store.search(qv, TOP_K).stream()
-                        .map(h -> new Cand(h.docId(), h.content())).toList();
-            } else {
-                HybridSearcher hs = new HybridSearcher(store, embedder).weights(vw, kw);
-                cands = hs.search(cs.question(), TOP_K).stream()
-                        .map(r -> new Cand(r.hit().docId(), r.hit().content())).toList();
-            }
+            RetrievalPipeline.Outcome outcome = pipeline.retrieveDetailed(cs.question());
+            totalRecallMs += outcome.recallMs();
+            totalRerankMs += outcome.rerankMs();
+
+            List<Cand> cands = outcome.candidates().stream()
+                    .map(cd -> new Cand(cd.hit().docId(), cd.hit().content()))
+                    .toList();
 
             int rank = findRank(cands, cs);
 
@@ -121,8 +131,9 @@ public final class RagEvalDemo {
                 mrr += 1.0 / rank;
             }
 
-            System.out.printf("  %-28s %s%n", cs.question(),
-                    rank == 0 ? "❌ 未命中" : ("#" + rank));
+            System.out.printf("  %-28s %-10s %s%n", cs.question(),
+                    rank == 0 ? "❌ 未命中" : ("#" + rank),
+                    rank == 1 ? "" : "");
         }
 
         int n = CASES.size();
@@ -132,6 +143,8 @@ public final class RagEvalDemo {
                 hit3, n, hit3 * 100.0 / n,
                 hit5, n, hit5 * 100.0 / n,
                 mrr / n);
+        System.out.printf("  平均耗时: 召回 %d ms / 精排 %d ms / 合计 %d ms%n",
+                totalRecallMs / n, totalRerankMs / n, (totalRecallMs + totalRerankMs) / n);
         System.out.println();
     }
 

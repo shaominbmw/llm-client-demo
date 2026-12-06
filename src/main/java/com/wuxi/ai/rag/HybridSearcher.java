@@ -215,7 +215,10 @@ public final class HybridSearcher {
 
         for (int i = 0; i < kwHits.size(); i++) {
             PgVectorStore.Hit h = kwHits.get(i);
-            byId.put(h.id(), h);
+            // 用 putIfAbsent：同一个 chunk 两路都被召回时，必须保留【向量路】的 Hit。
+            // 关键词路的 Hit.score 是加权命中分（可能 >1），不是余弦相似度——
+            // 覆盖会导致展示的"相似度"变成 1.000 这种假数字。
+            byId.putIfAbsent(h.id(), h);
             double[] s = scores.computeIfAbsent(h.id(), k -> new double[3]);
             s[0] += keywordWeight / (RRF_K + i + 1);
             s[2] = i + 1;

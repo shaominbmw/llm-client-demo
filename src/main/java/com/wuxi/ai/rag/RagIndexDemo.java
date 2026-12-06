@@ -58,13 +58,19 @@ public final class RagIndexDemo {
 
                 SourceDocument doc = loader.load(pdf, docId);
                 Map<Integer, List<String>> images = imageExtractor.extract(pdf, imageRoot, docId);
-                List<Chunk> chunks = chunker.split(doc, images);
+                List<Chunk> chunks = new ArrayList<>(chunker.split(doc, images));
+
+                // 表格单独抽成「一行一个 chunk」追加进来。
+                // 常规切分会把表格压平成一串，"防护等级 IP65…" 这种参数
+                // 会被 500 字稀释；表格 chunk 让每个参数独立成块。
+                List<Chunk> tableChunks = new TableChunkExtractor().extract(pdf, docId, doc.pages());
+                chunks.addAll(tableChunks);
 
                 store.upsertDocument(doc);
                 int written = store.insertChunks(chunks, embedder, 16);
 
-                System.out.printf("   页数 %d，chunk %d，图片 %d，已入库 %d%n%n",
-                        doc.pageCount(), chunks.size(),
+                System.out.printf("   页数 %d，常规 chunk %d，表格 chunk %d，图片 %d，已入库 %d%n%n",
+                        doc.pageCount(), chunks.size() - tableChunks.size(), tableChunks.size(),
                         images.values().stream().mapToInt(List::size).sum(), written);
                 totalChunks += written;
             }
