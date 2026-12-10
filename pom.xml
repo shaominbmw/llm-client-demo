@@ -16,6 +16,7 @@
         <junit.version>5.11.4</junit.version>
         <pdfbox.version>3.0.5</pdfbox.version>
         <postgresql.version>42.7.9</postgresql.version>
+        <langchain4j.version>1.24.1</langchain4j.version>
 
         <!-- 默认运行 Demo；想跑别的传 -Dexec.mainClass=... -->
         <exec.mainClass>com.wuxi.ai.llm.Demo</exec.mainClass>
@@ -47,6 +48,18 @@
             <groupId>org.postgresql</groupId>
             <artifactId>postgresql</artifactId>
             <version>${postgresql.version}</version>
+        </dependency>
+
+        <!-- LangChain4j：只用于第 3 层 3.4 的框架对比，业务代码不依赖它 -->
+        <dependency>
+            <groupId>dev.langchain4j</groupId>
+            <artifactId>langchain4j</artifactId>
+            <version>${langchain4j.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>dev.langchain4j</groupId>
+            <artifactId>langchain4j-open-ai</artifactId>
+            <version>${langchain4j.version}</version>
         </dependency>
 
         <dependency>
