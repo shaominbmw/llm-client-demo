@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Efort manual search",
+    "description": "Searches the Efort robot maintenance manuals over MCP. Requires the local pgvector, bge-m3 and bge-reranker services.",
+    "detail": "docs/DETAIL.md"
+  }
+}

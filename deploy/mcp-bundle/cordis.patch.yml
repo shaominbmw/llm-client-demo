@@ -1,0 +1,11 @@
+- insert:
+    - id: efort-mcp
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: efort
+        transport: stdio
+        command: cmd
+        args:
+          - /c
+          - 'D:\AI学习\Demo\AiTest\mcp-server.bat'
+        failOnStartupError: false

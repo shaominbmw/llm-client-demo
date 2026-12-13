@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "埃夫特手册检索",
+    "description": "通过 MCP 检索埃夫特机器人使用维护手册。需要本机运行 pgvector、bge-m3 与 bge-reranker 三个服务。",
+    "detail": "docs/DETAIL.md"
+  }
+}
