@@ -1,0 +1,64 @@
+{
+  "version": "1.0",
+  "created": "2026-12-15",
+  "description": "RAG 检索评测金标集。按问题类型分类，每题标注期望命中的文档与可接受答案标记。",
+  "scoring": {
+    "hit_at_k": "前 K 条结果中出现「期望文档 且 含任一标记」即算命中",
+    "refusal": "应拒答的题不参与 Hit@K，单独统计拒答正确率",
+    "mrr": "命中排名取倒数，未命中为 0"
+  },
+  "cases": [
+    {"id": "ER50-P01", "type": "retrieval", "category": "参数", "question": "J1轴的最大动作范围是多少", "doc": "01-ER50", "markers": ["±180"]},
+    {"id": "ER50-P02", "type": "retrieval", "category": "参数", "question": "ER50-2700 本体重量是多少", "doc": "01-ER50", "markers": ["637"]},
+    {"id": "ER50-P03", "type": "retrieval", "category": "参数", "question": "机器人的重复定位精度是多少", "doc": "01-ER50", "markers": ["±0.05"]},
+    {"id": "ER50-P04", "type": "retrieval", "category": "参数", "question": "本体的防护等级是多少", "doc": "01-ER50", "markers": ["IP65", "IP54"]},
+    {"id": "ER50-P05", "type": "retrieval", "category": "参数", "question": "机器人的最大臂展是多少", "doc": "01-ER50", "markers": ["2730"]},
+    {"id": "ER50-P06", "type": "retrieval", "category": "参数", "question": "ER50-2700 有几个轴", "doc": "01-ER50", "markers": ["6 Axis", "6 Axis"]},
+    {"id": "ER50-P07", "type": "retrieval", "category": "参数", "question": "手腕部最大负载是多少", "doc": "01-ER50", "markers": ["50 kg", "50kg"]},
+    {"id": "ER50-P08", "type": "retrieval", "category": "参数", "question": "J2轴限位块可以调节多少度", "doc": "01-ER50", "markers": ["±15"]},
+    {"id": "ER50-P09", "type": "retrieval", "category": "参数", "question": "机器人的噪声是多少分贝", "doc": "01-ER50", "markers": ["80 dBA", "80dBA"]},
+    {"id": "ER50-P10", "type": "retrieval", "category": "参数", "question": "机器人支持哪些安装方式", "doc": "01-ER50", "markers": ["地面安装", "悬吊安装"]},
+
+    {"id": "ER50-M01", "type": "retrieval", "category": "维护", "question": "多久需要大修一次", "doc": "01-ER50", "markers": ["40，000", "8年"]},
+    {"id": "ER50-M02", "type": "retrieval", "category": "维护", "question": "J1轴减速机润滑脂加注量是多少", "doc": "01-ER50", "markers": ["1750"]},
+    {"id": "ER50-M03", "type": "retrieval", "category": "维护", "question": "J3轴减速机要加多少润滑脂", "doc": "01-ER50", "markers": ["800"]},
+    {"id": "ER50-M04", "type": "retrieval", "category": "维护", "question": "更换润滑脂的步骤是什么", "doc": "01-ER50", "markers": ["更换步骤", "4.4.3"]},
+    {"id": "ER50-M05", "type": "retrieval", "category": "维护", "question": "同步带怎么张紧", "doc": "01-ER50", "markers": ["同步带", "张紧"]},
+    {"id": "ER50-M06", "type": "retrieval", "category": "维护", "question": "怎么进行零点校对", "doc": "01-ER50", "markers": ["零点校对"]},
+    {"id": "ER50-M07", "type": "retrieval", "category": "维护", "question": "电池怎么更换", "doc": "01-ER50", "markers": ["电池更换"]},
+    {"id": "ER50-M08", "type": "retrieval", "category": "维护", "question": "怎么释放润滑脂腔内的残压", "doc": "01-ER50", "markers": ["残压"]},
+    {"id": "ER50-M09", "type": "retrieval", "category": "维护", "question": "手腕部件更换润滑脂要怎么做", "doc": "01-ER50", "markers": ["手腕"]},
+    {"id": "ER50-M10", "type": "retrieval", "category": "维护", "question": "机器保养需要做哪些检查", "doc": "01-ER50", "markers": ["日常检查", "季度检查", "年检查"]},
+
+    {"id": "ER50-S01", "type": "retrieval", "category": "安全", "question": "作业人员需要穿戴什么防护用品", "doc": "01-ER50", "markers": ["安全帽", "工作服"]},
+    {"id": "ER50-S02", "type": "retrieval", "category": "安全", "question": "搬运机器人需要什么资质", "doc": "01-ER50", "markers": ["起重", "资格"]},
+    {"id": "ER50-S03", "type": "retrieval", "category": "安全", "question": "机器人可以用叉车搬运吗", "doc": "01-ER50", "markers": ["叉车"]},
+    {"id": "ER50-S04", "type": "retrieval", "category": "安全", "question": "安全栏怎么设置", "doc": "01-ER50", "markers": ["安全栏"]},
+    {"id": "ER50-S05", "type": "retrieval", "category": "安全", "question": "机器人铭牌上有哪些信息", "doc": "01-ER50", "markers": ["生产编号", "生产日期"]},
+    {"id": "ER50-S06", "type": "retrieval", "category": "安全", "question": "机器人废弃时要注意什么", "doc": "01-ER50", "markers": ["焚烧", "分解"]},
+
+    {"id": "EC3-P01", "type": "retrieval", "category": "参数", "question": "控制柜的防护等级是多少", "doc": "03-EC3", "markers": ["IP20", "IP54"]},
+    {"id": "EC3-P02", "type": "retrieval", "category": "参数", "question": "控制柜安装需要预留多少空间", "doc": "03-EC3", "markers": ["150mm", "1.3m", "0.9m"]},
+    {"id": "EC3-P03", "type": "retrieval", "category": "参数", "question": "控制柜前面需要留多远", "doc": "03-EC3", "markers": ["1.3m"]},
+    {"id": "EC3-P04", "type": "retrieval", "category": "参数", "question": "控制柜上方需要留多少空间", "doc": "03-EC3", "markers": ["2m"]},
+    {"id": "EC3-P05", "type": "retrieval", "category": "参数", "question": "控制柜两侧需要留多少空间", "doc": "03-EC3", "markers": ["0.9m"]},
+    {"id": "EC3-P06", "type": "retrieval", "category": "参数", "question": "控制柜的外形尺寸是多少", "doc": "03-EC3", "markers": ["外形尺寸"]},
+    {"id": "EC3-P07", "type": "retrieval", "category": "参数", "question": "控制柜对运行环境有什么要求", "doc": "03-EC3", "markers": ["运行环境", "温度"]},
+    {"id": "EC3-P08", "type": "retrieval", "category": "参数", "question": "控制柜型号编码第 9 位表示什么", "doc": "03-EC3", "markers": ["防护等级", "编码"]},
+
+    {"id": "EC3-M01", "type": "retrieval", "category": "维护", "question": "控制柜的维护计划是什么", "doc": "03-EC3", "markers": ["维护计划"]},
+    {"id": "EC3-M02", "type": "retrieval", "category": "维护", "question": "急停开关怎么检查", "doc": "03-EC3", "markers": ["急停"]},
+    {"id": "EC3-M03", "type": "retrieval", "category": "维护", "question": "控制柜线束要检查什么", "doc": "03-EC3", "markers": ["线束"]},
+    {"id": "EC3-M04", "type": "retrieval", "category": "维护", "question": "控制柜风扇需要怎么检查", "doc": "03-EC3", "markers": ["风扇"]},
+
+    {"id": "X-01", "type": "refusal", "category": "拒答", "question": "SK-9999 型号机器人的防护等级是多少", "markers": []},
+    {"id": "X-02", "type": "refusal", "category": "拒答", "question": "今天天气怎么样", "markers": []},
+    {"id": "X-03", "type": "refusal", "category": "拒答", "question": "红烧肉怎么做", "markers": []},
+    {"id": "X-04", "type": "refusal", "category": "拒答", "question": "库卡机器人的防护等级是多少", "markers": []},
+    {"id": "X-05", "type": "refusal", "category": "拒答", "question": "埃夫特公司的股票代码是多少", "markers": []},
+    {"id": "X-06", "type": "refusal", "category": "拒答", "question": "Java 的垃圾回收原理是什么", "markers": []},
+
+    {"id": "X-07", "type": "multi", "category": "跨文档", "question": "ER50-2700 和 EC3-C 的防护等级分别是多少", "markersByDoc": {"01-ER50": ["IP65", "IP54"], "03-EC3": ["IP20", "IP54"]}},
+    {"id": "X-08", "type": "multi", "category": "跨文档", "question": "机器人本体和控制柜的防护等级有什么不同", "markersByDoc": {"01-ER50": ["IP65", "IP54"], "03-EC3": ["IP20"]}}
+  ]
+}
