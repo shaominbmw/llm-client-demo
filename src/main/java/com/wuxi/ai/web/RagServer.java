@@ -53,7 +53,10 @@ public final class RagServer {
         System.out.println("模型: " + service.llm().provider() + " / " + service.llm().defaultModel());
         System.out.println("向量模型: bge-m3 (1024 维)");
 
-        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 0);
+        // 绑定 0.0.0.0：除了本机浏览器，还要让 Docker 容器
+        // （Dify 等）通过 host.docker.internal 访问到它。
+        // 只绑 127.0.0.1 时，容器连的是宿主机网卡地址，够不着 loopback。
+        HttpServer server = HttpServer.create(new InetSocketAddress("0.0.0.0", port), 0);
         server.setExecutor(Executors.newFixedThreadPool(4));
 
         // 首页
@@ -107,7 +110,7 @@ public final class RagServer {
 
         server.start();
         System.out.println();
-        System.out.println("✅ 服务已启动: http://127.0.0.1:" + port);
+        System.out.println("✅ 服务已启动: http://127.0.0.1:" + port + "（监听 0.0.0.0，供本机和容器访问）");
         System.out.println("   按 Ctrl+C 停止");
         System.out.println();
     }

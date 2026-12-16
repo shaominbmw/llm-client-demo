@@ -1,0 +1,67 @@
+{
+  "openapi": "3.0.0",
+  "info": {
+    "title": "Efort manual RAG",
+    "description": "埃夫特机器人使用维护手册检索问答服务（向量召回 + 精排 + 引用）",
+    "version": "1.0.0"
+  },
+  "servers": [
+    { "url": "http://host.docker.internal:8080" }
+  ],
+  "paths": {
+    "/api/ask": {
+      "post": {
+        "operationId": "askManual",
+        "summary": "在埃夫特机器人使用维护手册中检索并回答",
+        "description": "检索埃夫特机器人使用维护手册（465 个知识片段），返回答案、引用来源和置信度。涉及具体参数、型号规格、故障代码、操作步骤、安全要求时必须调用。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "question": {
+                    "type": "string",
+                    "description": "用户的问题，尽量具体，例如 'EC3-C 控制柜 防护等级'"
+                  },
+                  "topK": {
+                    "type": "integer",
+                    "description": "引用条数，默认 5",
+                    "default": 5
+                  }
+                },
+                "required": ["question"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "检索与回答结果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "answer": { "type": "string", "description": "答案" },
+                    "sources": {
+                      "type": "array",
+                      "description": "引用来源",
+                      "items": { "type": "object" }
+                    },
+                    "answered": { "type": "boolean", "description": "是否基于资料回答了" },
+                    "refused": { "type": "boolean", "description": "是否被阈值拒答" },
+                    "confidence": { "type": "string", "description": "high/medium/low" },
+                    "topScore": { "type": "number", "description": "精排最高分" },
+                    "warning": { "type": "string", "description": "引用校验告警" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
