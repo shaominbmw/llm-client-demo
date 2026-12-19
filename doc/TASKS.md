@@ -457,6 +457,8 @@
 | 2026-12-19 | 再梳理：新增 `Application` 入口 + `web`（ApiServer/HttpSupport）；controller 拆成 Ask/Kb/Health/Page 四个；删除 `RagServer` |
 | 2026-12-19 | controller 改成 REST 风格：web.Router（方法+路径匹配、`{id}` 路径参数、404/405）；KbController 拆成 list/delete/importPdf 三个方法 |
 | 2026-12-19 | 迁移 **Spring Boot 3.4.2**：`@RestController`/`@GetMapping`/`@PostMapping`/`@DeleteMapping`、`@RequestBody`、`@PathVariable`、`MultipartFile`；手写 web 包删除；静态页移 static；application.yml；可执行 jar；容器改 `java -jar` |
+| 2026-12-19 | 镜像推送 Docker Hub（crazyjava）：rag / llm / python（embed+rerank 共用）/ db（pgvector 重打包）；新增 `docker-compose.images.yml`（客户只拉 crazyjava 命名空间即可） |
+| 2026-12-19 | 前端容器化：nginx 镜像托管 Vue dist + `/api` 反代；compose 新增 `web`（5173→80）；镜像 `crazyjava/rag-local-web:1.0`；Vite dev server 停止 |
 
 ### 模型基准（2026-12-06 实测，CPU 推理）
 

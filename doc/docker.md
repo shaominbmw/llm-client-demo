@@ -7,6 +7,9 @@
 mvn -q -DskipTests package
 Copy-Item -Force target\app.jar deploy\docker\rag\build\app.jar
 
+# 1.5 前端构建（在 AiWeb 目录 pnpm build 出 dist 后，复制进来）
+Copy-Item -Recurse -Force ..\AiWeb\dist deploy\docker\web\dist
+
 # 2. 模型放好（D:\AI学习\Tools\models\...）——compose 用相对路径挂载
 #    models\models\BAAI--bge-m3\snapshots\master               → embed
 #    models\models\BAAI--bge-reranker-v2-m3\snapshots\master   → rerank
@@ -24,10 +27,11 @@ docker compose -f deploy/docker/docker-compose.yml ps
 - `http://127.0.0.1:8080/chat` 纯本地大模型聊天
 - `http://127.0.0.1:8003/` llama-server
 
-## 5 个服务
+## 6 个服务
 
 | 服务 | 镜像 | 端口 | 内存 | 说明 |
 |---|---|---|---|---|
+| **web** | 自建 nginx:alpine | **5173→80** | ~5MB | **Vue 前端**（构建产物 + `/api` 反代到 rag:8080） |
 | db | pgvector/pgvector:pg16（docker.1ms.run） | 5433→5432 | 60MB | **复用旧数据卷**（465 chunks） |
 | embed | 自建 python:3.11-slim | 8001 | 679MB | bge-m3 |
 | rerank | 同上（同一镜像） | 8002 | 742MB | bge-reranker-v2-m3 |
@@ -78,7 +82,7 @@ POST /api/ask "EC3-C 控制柜的防护等级是多少"
 3. **旧数据在匿名卷里**（卷名是 hash `0a95fd84...`）
    → compose 用 `external: true` 加 `name:` 复用；别删这个卷，删了要重跑索引。
 4. **旧的 `pgvector` 容器要先删**（占着 5433，且与 compose 的 db 抢同一个卷）
-5. **端口要和宿主机一样**：8001/8002/8003/8080/5433，所以起 compose 前要先停掉宿主机的
+5. **端口要和宿主机一样**：8001/8002/8003/8080/5433/5173，所以起 compose 前要先停掉宿主机的
    python 服务 / 旧 rag-server / 旧 pgvector。
 
 ## 局限
@@ -89,3 +93,38 @@ POST /api/ask "EC3-C 控制柜的防护等级是多少"
 - 模型也不在仓库里（D:\AI学习\Tools\models），compose 用相对路径挂载
 - 没有 GPU（CPU 推理）；要加 GPU 得装 nvidia-container 并用 CUDA 版 llama.cpp
 - 没有 healthcheck 的非 db 服务（rag 启动时等 db healthy）
+
+---
+
+## 从 Docker Hub 拉镜像部署（不用 build）
+
+推送到 Docker Hub（账号 crazyjava）的 5 个镜像：
+
+| 镜像 | 内容 |
+|---|---|
+| crazyjava/rag-local-web:1.0 | nginx + Vue 前端（/api 反代到 rag） |
+| crazyjava/rag-local-db:1.0 | PostgreSQL 16 + pgvector（数据库，第三方镜像重打包） |
+| crazyjava/rag-local-python:1.0 | embed + rerank 共用（torch cpu + sentence-transformers） |
+| crazyjava/rag-local-llm:1.0 | llama.cpp |
+| crazyjava/rag-local-rag:1.0 | Spring Boot 应用（可执行 jar） |
+
+`powershell
+# 把 MODELS_DIR 指到模型目录（默认 ../../../../Tools/models）
+docker compose -f deploy/docker/docker-compose.images.yml up -d
+`
+
+compose 会自动 pull 上面 5 个镜像（含数据库），不需要自己逐个 pull。
+**新机器数据库是空的**，启动后打开 http://<主机>:8080/ 的「知识库管理」导入 PDF 建索引。
+
+**离线（拔网线）部署**：这 5 个镜像都要导出：
+
+`powershell
+docker save crazyjava/rag-local-web:1.0    -o rag-local-web.tar
+docker save crazyjava/rag-local-db:1.0     -o rag-local-db.tar
+docker save crazyjava/rag-local-python:1.0 -o rag-local-python.tar
+docker save crazyjava/rag-local-llm:1.0    -o rag-local-llm.tar
+docker save crazyjava/rag-local-rag:1.0    -o rag-local-rag.tar
+# 目标机: docker load -i *.tar
+`
+
+还要带上：模型（约 6.5GB，挂载目录）+ 数据卷（或者目标机重新导入 PDF）。

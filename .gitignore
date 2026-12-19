@@ -52,3 +52,4 @@ doc/samples/
 deploy/docker/rag/build/
 deploy/docker/llm/llama/
 data/kb/
+deploy/docker/web/dist/

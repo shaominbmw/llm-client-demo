@@ -1,0 +1,99 @@
+# 用云端镜像部署（全部来自 Docker Hub 的 crazyjava 命名空间，不用本地 build）
+#
+# 会用到的 4 个镜像（compose 自动 pull）：
+#   crazyjava/rag-local-rag:1.0      Spring Boot 应用
+#   crazyjava/rag-local-llm:1.0      llama.cpp（加载 Qwen2.5-3B GGUF）
+#   crazyjava/rag-local-python:1.0   embed + rerank 共用（同一个镜像）
+#   crazyjava/rag-local-db:1.0       PostgreSQL 16 + pgvector
+#
+# 模型不在镜像里，要挂载：
+#   设 MODELS_DIR 环境变量（默认 ../../../../Tools/models），目录结构：
+#     ${MODELS_DIR}/models/BAAI--bge-m3/snapshots/master
+#     ${MODELS_DIR}/models/BAAI--bge-reranker-v2-m3/snapshots/master
+#     ${MODELS_DIR}/lm/qwen2.5-3b-instruct-q4_k_m.gguf
+#
+# 启动（在仓库根目录）：
+#   docker compose -f deploy/docker/docker-compose.images.yml up -d
+#
+# 注意：
+#   - 这里用普通命名卷 pgdata（首次自动创建），不用旧 compose 的 external 卷
+#   - 全新机器启动后数据库是空的：打开前端「知识库管理」导入 PDF 即可建索引
+#   - 端口和旧 compose 一样：8001/8002/8003/8080/5433
+name: raglocal-images
+
+services:
+
+  db:
+    image: crazyjava/rag-local-db:1.0
+    environment:
+      POSTGRES_DB: ragdb
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "5433:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d ragdb"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  embed:
+    image: crazyjava/rag-local-python:1.0
+    command: ["python", "embed_server.py", "--model", "/models/bge-m3", "--port", "8001", "--host", "0.0.0.0"]
+    volumes:
+      - "${MODELS_DIR:-../../../../Tools/models}/models/BAAI--bge-m3/snapshots/master:/models/bge-m3:ro"
+    ports:
+      - "8001:8001"
+
+  rerank:
+    image: crazyjava/rag-local-python:1.0
+    command: ["python", "rerank_server.py", "--model", "/models/bge-reranker", "--port", "8002", "--host", "0.0.0.0"]
+    volumes:
+      - "${MODELS_DIR:-../../../../Tools/models}/models/BAAI--bge-reranker-v2-m3/snapshots/master:/models/bge-reranker:ro"
+    ports:
+      - "8002:8002"
+
+  llm:
+    image: crazyjava/rag-local-llm:1.0
+    volumes:
+      - "${MODELS_DIR:-../../../../Tools/models}/lm/qwen2.5-3b-instruct-q4_k_m.gguf:/models/qwen2.5-3b-instruct-q4_k_m.gguf:ro"
+    ports:
+      - "8003:8003"
+
+  rag:
+    image: crazyjava/rag-local-rag:1.0
+    environment:
+      EMBED_BASE_URL: http://embed:8001
+      RERANK_BASE_URL: http://rerank:8002
+      PG_URL: jdbc:postgresql://db:5432/ragdb
+      PG_USER: postgres
+      PG_PASSWORD: postgres
+      LOCAL_LLM_BASE_URL: http://llm:8003/v1
+      LLM_DEFAULT: local
+    volumes:
+      - "${KB_DIR:-../../data/kb}:/app/data/kb"
+    ports:
+      - "8080:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+      embed:
+        condition: service_started
+      rerank:
+        condition: service_started
+      llm:
+        condition: service_started
+
+  # 前端：nginx 托管 Vue 构建产物，/api 反代到 rag:8080
+  web:
+    image: crazyjava/rag-local-web:1.0
+    ports:
+      - "5173:80"
+    depends_on:
+      rag:
+        condition: service_started
+
+volumes:
+  pgdata:

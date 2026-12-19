@@ -81,6 +81,15 @@ services:
       llm:
         condition: service_started
 
+  # 前端：nginx 托管 Vue 构建产物，/api 反代到 rag:8080
+  web:
+    build: ./web
+    ports:
+      - "5173:80"
+    depends_on:
+      rag:
+        condition: service_started
+
 volumes:
   pgdata:
     external: true
