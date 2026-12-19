@@ -8,6 +8,7 @@ import com.wuxi.ai.llm.LlmRequest;
 import com.wuxi.ai.llm.LlmResponse;
 import com.wuxi.ai.llm.Msg;
 import com.wuxi.ai.llm.PromptTemplate;
+import com.wuxi.ai.obs.LangfuseTracer;
 import com.wuxi.ai.rag.Embedder;
 import com.wuxi.ai.rag.HttpReranker;
 import com.wuxi.ai.rag.HybridSearcher;
@@ -90,6 +91,9 @@ public final class RagService implements AutoCloseable {
     private final RetrievalPipeline fullPipeline;
     private final RetrievalPipeline fallbackPipeline;
 
+    /** 可观测性：没配 LANGFUSE_* 环境变量时为 null（不埋点） */
+    private final LangfuseTracer tracer;
+
     /**
      * 最近一次 ask() 拼出来的完整上下文（就是喂给模型的【参考资料】原文）。
      * 供评测用——AskResponse.sources 里的 snippet 只有 160 字，判忠实度不够。
@@ -109,6 +113,9 @@ public final class RagService implements AutoCloseable {
         Reranker reranker = HttpReranker.local();
         this.fullPipeline = new RetrievalPipeline(recall, reranker, RECALL_N, TOP_K);
         this.fallbackPipeline = new RetrievalPipeline(recall, null, TOP_K, TOP_K);
+
+        // 观测是可选的：没配 key 就是 null，不影响主流程
+        this.tracer = LangfuseTracer.fromEnv();
 
         this.template = PromptTemplate.create()
                 .role("""
@@ -188,11 +195,13 @@ public final class RagService implements AutoCloseable {
         // ③ 第一道防线：分数过低，直接拒答（不调模型）
         //    注意：降级模式（没走精排）下 topScore 恒为 0，不能用阈值判断。
         if (reranked && topScore < REFUSE_THRESHOLD) {
-            return new AskResponse(
+            AskResponse result = new AskResponse(
                     "知识库中没有找到与这个问题相关的内容。\n"
                             + "我目前只掌握埃夫特机器人的使用维护手册，无法回答这类问题。",
                     List.of(), false, true, "none", round(topScore), null, reranked,
                     embedMs, searchMs, rerankMs, 0, 0);
+            trace(question, result, null, 0, 0, "");
+            return result;
         }
 
         // ④ 拼上下文
@@ -227,9 +236,11 @@ public final class RagService implements AutoCloseable {
         try {
             resp = llm.chat(new LlmRequest(null, null, messages, 0.1, 1200));
         } catch (LlmException e) {
-            return new AskResponse("模型调用失败：" + e.getMessage(),
+            AskResponse failed = new AskResponse("模型调用失败：" + e.getMessage(),
                     sources, false, false, confidence, round(topScore), null, reranked,
                     embedMs, searchMs, rerankMs, 0, 0);
+            trace(question, failed, null, 0, 0, context.toString());
+            return failed;
         }
         long llmMs = System.currentTimeMillis() - t2;
 
@@ -248,9 +259,18 @@ public final class RagService implements AutoCloseable {
         // ⑥ 引用校验
         String warning = validateCitations(answer, sources.size());
 
-        return new AskResponse(answer, sources, answered, false, confidence,
+        AskResponse result = new AskResponse(answer, sources, answered, false, confidence,
                 round(topScore), warning, reranked,
                 embedMs, searchMs, rerankMs, llmMs, resp.totalTokens());
+        trace(question, result, resp.model(), resp.promptTokens(), resp.completionTokens(), context.toString());
+        return result;
+    }
+
+    private void trace(String question, AskResponse result, String model,
+                       int promptTokens, int completionTokens, String context) {
+        if (tracer != null) {
+            tracer.traceRag(question, result, model, promptTokens, completionTokens, context);
+        }
     }
 
     /**

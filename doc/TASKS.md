@@ -14,16 +14,16 @@
 | **第 1 层** | LLM 应用基础 | **7 / 7** ✅ |
 | **第 2 层** | RAG | **8 / 8** ✅ |
 | **第 3 层** | Agent 与编排 | **6 / 6** ✅ |
-| **第 4 层** | 工程化 | **2 / 7** 🟡 |
+| **第 4 层** | 工程化 | **4 / 7** 🟡 |
 | **第 5 层** | 交付能力 | 0 / 4 |
 | **非技术** | 作品集 / 面试 / 客户 | 2 / 7 |
-| **合计** | | **25 / 39** |
+| **合计** | | **27 / 39** |
 
 ```
 第1层 ████████████████████ 100% ✅
 第2层 ████████████████████ 100% ✅
 第3层 ████████████████████ 100% ✅
-第4层 ██████░░░░░░░░░░░░░░  29%
+第4层 ███████████░░░░░░░░░  57%
 第5层 ░░░░░░░░░░░░░░░░░░░░   0%
 ```
 
@@ -283,8 +283,32 @@
       context_precision ~0.48 是真信号（5 条资料平均只有 2.4 条有用，和 Hit@5 100% 不矛盾）；
       规则判定比裁判脆 → 金标改 v2（多可接受答案、匹配前做全角半角/空格归一化）、
       拒答判定改语义、评测跑两次取均值。详见 `doc/eval/answer-eval-v1.md`。
-- [ ] 4.3 回归测试（改 prompt 自动跑）
-- [ ] 4.4 可观测性（Langfuse）
+- [x] 4.3 回归测试（改 prompt 自动跑）✅ 2026-12-19
+      `scripts/regression.ps1`：跑 4.1（GoldenEvalDemo）+ 4.2（AnswerEvalDemo）→
+      读 JSON → 对比 `doc/eval/baseline.json` → PASS / REGRESSION，退出码 0/1。
+      基线 = 4.1 实测 + 4.2 两轮均值；**容忍度按两轮波动设定**（faith 0.997→1.000 等），
+      避免小波动误报。支持 -SkipAnswer（只跑检索 ~5min）、-UseExisting（1 秒只比）、
+      -UpdateBaseline。
+      `GoldenEvalDemo` 新增结构化输出 `target/golden-eval.json`（原来只有打印）。
+      验证：只比/全跑都是 PASS；临时把基线 hit1 改成 0.95 → **REGRESSION / exit 1** ✅。
+      **局限**：还是手动触发（没接 CI，因为要本地 pgvector+bge-m3+reranker+DeepSeek key）；
+      跑一次慢；换语料/题集必须重跑 -UpdateBaseline。详见 `doc/eval/regression.md`。
+- [x] 4.4 可观测性（Langfuse）✅ 2026-12-19
+      自托管 Langfuse v2（langfuse-db postgres + langfuse-server :3000）。
+      初始化全走 API：注册 → NextAuth 登录 → tRPC `organizations.create` /
+      `projects.create` / `apiKeys.create` 拿 publicKey/secretKey。
+      Java 侧 `com.wuxi.ai.obs.LangfuseTracer`：**零新依赖**，用 Langfuse 的
+      HTTP ingestion API（Basic 认证）+ JDK HttpClient + Jackson。
+      `RagService.ask()` 每次问答上报一次 trace：3 个 span（embed/retrieval/rerank）
+      + 1 个 generation（带 usage input/output token）。
+      **实测**：EC3-C 防护等级 → trace 10.4s，其中 rerank 8.584s（82%）、
+      embed 0.379s、retrieval 0.304s、llm 1.14s；generation usage in=1581 out=105。
+      **踩坑**：JDK HttpClient 默认试 HTTP/2（h2c）→ Langfuse 直接断连
+      （`HTTP/1.1 header parser received no bytes`），要强制 HTTP/1.1；
+      tRPC 路由名要翻 source map（是 `organizations.create` 不是 `organization.create`）；
+      v2 没有 `/api/health`。
+      **开关**：LANGFUSE_HOST / PUBLIC_KEY / SECRET_KEY，没配 key 就不埋点；
+      观测失败只打 stderr，不影响业务。详见 `doc/observability.md`。
 - [ ] 4.5 成本优化（语义缓存 / 模型分级路由     ）
 - [ ] 4.6 私有化部署（Ollama / vLLM / 量化）
 - [ ] 4.7 安全（注入防护 / 脱敏 / 内容审核）
@@ -374,6 +398,8 @@
 | 2026-12-15 | 完成 4.1：46 题金标评测集 + 执行器，Hit@1 71.1% / Hit@5 100% / MRR 0.832（38 道单文档题） |
 | 2026-12-17 | 完成 3.5：Dify 1.21.0 部署 + 把 RagServer 注册成自定义工具（agent 实测） + 自建 RAG vs Dify 自带 RAG 对比实验；第 3 层 6/6 |
 | 2026-12-19 | 完成 4.2：答案级评测（LLM-as-judge）——忠实度 0.997 / 相关性 0.972 / 上下文精度 0.480；5 个「失败」全是评测规则误报 |
+| 2026-12-19 | 完成 4.3：回归测试脚本 + 基线 + 容忍度；PASS/REGRESSION 双向验证通过 |
+| 2026-12-19 | 完成 4.4：Langfuse v2 自托管 + Java HTTP ingestion 埋点（0 新依赖）；trace/span/generation 实测打点成功 |
 
 ### 模型基准（2026-12-06 实测，CPU 推理）
 
