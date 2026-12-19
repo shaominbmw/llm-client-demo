@@ -90,6 +90,13 @@ public final class RagService implements AutoCloseable {
     private final RetrievalPipeline fullPipeline;
     private final RetrievalPipeline fallbackPipeline;
 
+    /**
+     * 最近一次 ask() 拼出来的完整上下文（就是喂给模型的【参考资料】原文）。
+     * 供评测用——AskResponse.sources 里的 snippet 只有 160 字，判忠实度不够。
+     * 不是线程安全的：评测是单线程跑，ask() 本身也是 synchronized。
+     */
+    private String lastContext = "";
+
     public RagService() throws Exception {
         this.embedder = OpenAiCompatibleEmbedder.local();
         this.store = PgVectorStore.local();
@@ -129,6 +136,11 @@ public final class RagService implements AutoCloseable {
         return llm;
     }
 
+    /** 最近一次 ask() 喂给模型的完整【参考资料】原文（评测用） */
+    public synchronized String lastContext() {
+        return lastContext;
+    }
+
     public int chunkCount() {
         try {
             return store.count();
@@ -138,6 +150,7 @@ public final class RagService implements AutoCloseable {
     }
 
     public synchronized AskResponse ask(String question, int topK) throws Exception {
+        this.lastContext = "";
         if (question == null || question.isBlank()) {
             throw new IllegalArgumentException("问题不能为空");
         }
@@ -203,6 +216,7 @@ public final class RagService implements AutoCloseable {
                     round(c.rerankScore()), round(c.recallScore()),
                     truncate(h.content(), 160), h.images()));
         }
+        this.lastContext = context.toString();
 
         // ⑤ 调模型
         List<Msg> messages = new ArrayList<>(template.toMessages());
