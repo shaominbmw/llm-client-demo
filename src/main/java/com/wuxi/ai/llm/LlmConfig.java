@@ -33,7 +33,8 @@ import org.yaml.snakeyaml.error.YAMLException;
  */
 public final class LlmConfig {
 
-    private static final Pattern PLACEHOLDER = Pattern.compile("\\$\\{([A-Za-z0-9_]+)}");
+    // ${VAR} 或 ${VAR:-默认值}；容器化时用后者设默认地址
+    private static final Pattern PLACEHOLDER = Pattern.compile("\\$\\{([A-Za-z0-9_]+)(?::-([^}]*))?}");
     private static final String DEFAULT_RESOURCE = "llm.yaml";
 
     private final Map<String, ProviderConfig> providers;
@@ -148,7 +149,7 @@ public final class LlmConfig {
         }
     }
 
-    /** 把 ${DEEPSEEK_API_KEY} 替换成真实环境变量；取不到就替换成空字符串 */
+    /** 把 ${DEEPSEEK_API_KEY} 替换成真实环境变量；也可写 ${VAR:-默认值}；取不到就替换成空字符串 */
     private static String resolve(String raw) {
         if (raw == null || raw.isEmpty()) {
             return "";
@@ -157,6 +158,10 @@ public final class LlmConfig {
         StringBuilder sb = new StringBuilder();
         while (m.find()) {
             String value = System.getenv(m.group(1));
+            String def = m.group(2);
+            if ((value == null || value.isBlank()) && def != null) {
+                value = def;
+            }
             m.appendReplacement(sb, Matcher.quoteReplacement(value == null ? "" : value));
         }
         m.appendTail(sb);

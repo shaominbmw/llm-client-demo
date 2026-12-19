@@ -44,9 +44,17 @@ public final class PgVectorStore implements AutoCloseable {
         this.conn.setAutoCommit(false);
     }
 
-    /** 本机 Docker 里的 pgvector（端口 5433，避开默认 5432） */
+    /** 本机 Docker 里的 pgvector（端口 5433）；容器里用 PG_URL/PG_USER/PG_PASSWORD */
     public static PgVectorStore local() throws SQLException {
-        return new PgVectorStore("jdbc:postgresql://127.0.0.1:5433/ragdb", "postgres", "postgres");
+        return new PgVectorStore(
+                env("PG_URL", "jdbc:postgresql://127.0.0.1:5433/ragdb"),
+                env("PG_USER", "postgres"),
+                env("PG_PASSWORD", "postgres"));
+    }
+
+    private static String env(String name, String def) {
+        String v = System.getenv(name);
+        return v == null || v.isBlank() ? def : v;
     }
 
     /**

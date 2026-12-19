@@ -65,6 +65,10 @@ public final class RagServer {
             if ("/".equals(path) || "/index.html".equals(path)) {
                 byte[] html = loadResource("/web/index.html");
                 send(ex, 200, "text/html; charset=utf-8", html);
+            } else if ("/chat".equals(path) || "/chat.html".equals(path) || "/llm-chat.html".equals(path)) {
+                // 纯本地大模型聊天页（直接调 llama-server，不走知识库）
+                byte[] html = loadResource("/web/llm-chat.html");
+                send(ex, 200, "text/html; charset=utf-8", html);
             } else {
                 sendJson(ex, 404, Map.of("error", "not found"));
             }

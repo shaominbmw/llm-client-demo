@@ -48,9 +48,14 @@ public final class OpenAiCompatibleEmbedder implements Embedder {
                 .build();
     }
 
-    /** 本机 embed_server.py（bge-m3，1024 维） */
+    /** 本机 embed_server.py（bge-m3，1024 维）；容器里用 EMBED_BASE_URL=http://embed:8001 */
     public static OpenAiCompatibleEmbedder local() {
-        return new OpenAiCompatibleEmbedder("http://127.0.0.1:8001", "bge-m3", 1024);
+        return new OpenAiCompatibleEmbedder(env("EMBED_BASE_URL", "http://127.0.0.1:8001"), "bge-m3", 1024);
+    }
+
+    private static String env(String name, String def) {
+        String v = System.getenv(name);
+        return v == null || v.isBlank() ? def : v;
     }
 
     /** Ollama 的 bge-m3 */

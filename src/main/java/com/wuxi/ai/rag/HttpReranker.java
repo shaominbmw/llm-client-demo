@@ -42,9 +42,10 @@ public final class HttpReranker implements Reranker {
                 .build();
     }
 
-    /** 默认：本机 rerank_server.py */
+    /** 默认：本机 rerank_server.py；容器里用 RERANK_BASE_URL=http://rerank:8002 */
     public static HttpReranker local() {
-        return new HttpReranker("http://127.0.0.1:8002", "bge-reranker-v2-m3");
+        String v = System.getenv("RERANK_BASE_URL");
+        return new HttpReranker(v == null || v.isBlank() ? "http://127.0.0.1:8002" : v, "bge-reranker-v2-m3");
     }
 
     @Override
