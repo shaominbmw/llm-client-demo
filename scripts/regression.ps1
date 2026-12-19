@@ -29,6 +29,10 @@ if (-not (Test-Path $mvn)) {
 }
 
 $env:MAVEN_OPTS = '-Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8'
+# 基线是「云端 deepseek 生成」的；llm.yaml 的 default 现在可能是 local。
+# 回归默认固定用 deepseek 生成，避免换成本地模型后误报回归。
+# （要评本地模型，自己设 LLM_DEFAULT=local 再跑，并另存基线）
+if (-not $env:LLM_DEFAULT) { $env:LLM_DEFAULT = 'deepseek' }
 if (-not $env:DEEPSEEK_API_KEY) {
     $k = (Get-ItemProperty 'HKCU:\Environment' -ErrorAction SilentlyContinue).DEEPSEEK_API_KEY
     if ($k) { $env:DEEPSEEK_API_KEY = $k }
@@ -49,6 +53,9 @@ if (-not $UseExisting) {
     }
     Push-Location $root
     try {
+        Write-Host '== compiling =='
+        & $mvn -B -q compile *> 'target\regression-compile.log'
+        if ($LASTEXITCODE -ne 0) { Write-Host "compile failed, exit=$LASTEXITCODE"; exit 2 }
         Write-Host '== running GoldenEvalDemo (retrieval) =='
         & $mvn -B -q exec:java '-Dexec.mainClass=com.wuxi.ai.rag.GoldenEvalDemo' *> 'target\regression-golden.log'
         if ($LASTEXITCODE -ne 0) { Write-Host "GoldenEvalDemo failed, exit=$LASTEXITCODE"; exit 2 }

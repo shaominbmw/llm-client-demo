@@ -99,6 +99,7 @@ public final class LangfuseTracer {
             meta.put("answered", resp.answered());
             meta.put("reranked", resp.reranked());
             meta.put("tokens", resp.tokens());
+            meta.put("cacheHit", resp.cacheHit());
             if (resp.warning() != null) {
                 meta.put("warning", resp.warning());
             }
@@ -127,9 +128,15 @@ public final class LangfuseTracer {
             traceBody.put("tags", List.of("rag"));
             batch.add(event("trace-create", traceBody));
 
-            batch.add(span(traceId, "embed", embedStart, embedEnd, Map.of("model", "bge-m3")));
-            batch.add(span(traceId, "retrieval", searchStart, searchEnd, Map.of()));
-            batch.add(span(traceId, "rerank", rerankStart, rerankEnd, Map.of("model", "bge-reranker-v2-m3")));
+            if (resp.embedMs() > 0) {
+                batch.add(span(traceId, "embed", embedStart, embedEnd, Map.of("model", "bge-m3")));
+            }
+            if (resp.searchMs() > 0) {
+                batch.add(span(traceId, "retrieval", searchStart, searchEnd, Map.of()));
+            }
+            if (resp.rerankMs() > 0) {
+                batch.add(span(traceId, "rerank", rerankStart, rerankEnd, Map.of("model", "bge-reranker-v2-m3")));
+            }
 
             if (resp.llmMs() > 0) {
                 Map<String, Object> genBody = new LinkedHashMap<>();

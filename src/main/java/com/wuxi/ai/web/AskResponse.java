@@ -18,6 +18,8 @@ import java.util.List;
  * @param rerankMs   精排耗时
  * @param llmMs      模型生成耗时
  * @param tokens     消耗 token
+ * @param cacheHit   本次是否命中语义缓存（命中时没走检索/精排/模型，耗时=向量化）
+ * @param model      实际调用的模型名（4.5 分级路由后可能是 flash 或 pro）
  */
 public record AskResponse(
         String answer,
@@ -32,6 +34,8 @@ public record AskResponse(
         long searchMs,
         long rerankMs,
         long llmMs,
-        int tokens
+        int tokens,
+        boolean cacheHit,
+        String model
 ) {
 }

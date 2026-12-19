@@ -14,16 +14,16 @@
 | **第 1 层** | LLM 应用基础 | **7 / 7** ✅ |
 | **第 2 层** | RAG | **8 / 8** ✅ |
 | **第 3 层** | Agent 与编排 | **6 / 6** ✅ |
-| **第 4 层** | 工程化 | **4 / 7** 🟡 |
+| **第 4 层** | 工程化 | **6 / 7** 🟡 |
 | **第 5 层** | 交付能力 | 0 / 4 |
 | **非技术** | 作品集 / 面试 / 客户 | 2 / 7 |
-| **合计** | | **27 / 39** |
+| **合计** | | **29 / 39** |
 
 ```
 第1层 ████████████████████ 100% ✅
 第2层 ████████████████████ 100% ✅
 第3层 ████████████████████ 100% ✅
-第4层 ███████████░░░░░░░░░  57%
+第4层 █████████████████░░░  86%
 第5层 ░░░░░░░░░░░░░░░░░░░░   0%
 ```
 
@@ -309,8 +309,47 @@
       v2 没有 `/api/health`。
       **开关**：LANGFUSE_HOST / PUBLIC_KEY / SECRET_KEY，没配 key 就不埋点；
       观测失败只打 stderr，不影响业务。详见 `doc/observability.md`。
-- [ ] 4.5 成本优化（语义缓存 / 模型分级路由     ）
-- [ ] 4.6 私有化部署（Ollama / vLLM / 量化）
+- [x] 4.5 成本优化（语义缓存 / 模型分级路由）✅ 2026-12-19
+      **语义缓存** `com.wuxi.ai.rag.SemanticCache`（内存、**阈值 0.99**、容量 200）：
+      ask() 向量化后先查缓存，命中直接返回旧答案（cacheHit=true、tokens=0）。
+      **第一版取 0.95，回归时实测把「控制柜上方…」和「两侧…」（相似度 0.9504）
+      串成了同一题（问两侧答了 2m）→ 提到 0.99**，只命中标点/空白级微差。
+      实测相似度：同题 1.0、加问号 0.9918~0.9959、ER50 重量去掉"是多少" 0.9665、
+      J1 vs J2 = 0.9137、大修周期改写 0.8892、前面空间 vs 两侧 0.8711。
+      实测：第 1 次 8409ms/1752 token → 第 2 次 132ms/0 token（快 60 倍）。
+      **模型分级路由**（**默认关闭**）：topScore ≥ 0.7 → deepseek-flash，< 0.7 → deepseek-v4-pro。
+      开启后 4.3 回归当场抓到回归：faithfulness 0.999→0.967（< 容忍度 0.969）。
+      4 道低置信题答案只剩「[仅返回思考过程，正文被截断]」——deepseek-v4-pro 是推理模型，
+      思考也占 maxTokens（原来 1200）。预算调到 4000 后恢复 3/4，EC3-P08 仍截断（思考就吃了 4000）。
+      → **结论：按 topScore 路由到推理模型不可靠，默认关闭**；要开先控 reasoning effort /
+      加预算 / 换非推理强模型，并先跑回归。
+      开关：RAG_CACHE_ENABLED / RAG_CACHE_THRESHOLD(0.99) / RAG_CACHE_SIZE /
+      RAG_ROUTING(默认 off) / RAG_MODEL_CHEAP / RAG_MODEL_STRONG / RAG_STRONG_MAX_TOKENS(4000)。
+      AskResponse 新增 cacheHit、model 字段；Langfuse metadata 也带 cacheHit。
+      **关闭路由后重跑完整回归 → PASS**（faith 1.000 / rel 0.972 / prec 0.495 /
+      marker 92.5% / 拒答 66.7%；检索侧不变）。
+      **回归期间还踩了内存坑**：Dify 16 容器 + Langfuse + 两个模型进程，把 24GB 吃剩 2GB，
+      reranker 报 not enough memory、JVM 原生 OOM 崩掉——停掉 Dify/Langfuse 释放 ~10GB 后才跑完。
+      **局限**：缓存只在内存、无 TTL（换语料/改 prompt 必须清）；改写问法 0.89 会漏。
+      详见 `doc/cost.md`。
+- [x] 4.6 私有化部署（Ollama / vLLM / 量化）✅ 2026-12-19
+      **落地：llama.cpp（b13494, CPU 26MB）+ Qwen2.5-3B-Instruct Q4_K_M（GGUF 2GB）**，端口 8003。
+      Ollama 安装包 1.98GB 下载难 + Docker 镜像 4 个源全失败；vLLM 不支持 Windows → 选 llama.cpp。
+      启动：`llama-server.exe -m <gguf> --host 127.0.0.1 --port 8003 -c 4096 -t 8`（4 秒就绪）。
+      `llm.yaml` 新增 local provider；`LLM_DEFAULT=local` 切换，**不改代码**。
+      **不设 DEEPSEEK_API_KEY 也能问答**（embedding/rerank 本来就在本地）。
+      **质量（4.2 评测，裁判用云端 DeepSeek）**：faith 0.867（云端 1.000）、
+      relevance 0.864（0.972）、标记命中 29/40（云端 37/40）、拒答 5/6；
+      检索指标不变 → 差别全来自生成模型。
+      **速度**：CPU ~15 tok/s；46 题平均 28.4 s/题（云端 ~6s）；LLM 18.7s vs 1.1s。
+      **成本**：本地 token 0（电费约 ¥0.0003–0.001/次）；云端 flash 约 ¥0.002/次（官方价）。
+      **坑**：发现系统代理 127.0.0.1:7897（GitHub 下载走它才通）；Docker WSL 崩（关代理+重启）；
+      裁判 bug——`judge=service.llm()` 会跟着 LLM_DEFAULT 变成 local 3B → 全 0 分，
+      改成显式 `resolve("deepseek")`。详见 `doc/private-deploy.md`。
+      **容器化**：`deploy/docker/docker-compose.yml` 一次起 5 个服务
+      （db/embed/rerank/llm/rag）；各地址改成环境变量可配 + LlmConfig 支持 `${VAR:-默认值}`；
+      embed/rerank 服务加 `--host`；实测 `/api/ask` 29.7s → IP20（tokens 1766），
+      合计内存约 3.8GB。详见 `doc/docker.md`。
 - [ ] 4.7 安全（注入防护 / 脱敏 / 内容审核）
 
 **里程碑**：断网环境单机跑通 P1，并报出准确率与单次成本
@@ -400,6 +439,10 @@
 | 2026-12-19 | 完成 4.2：答案级评测（LLM-as-judge）——忠实度 0.997 / 相关性 0.972 / 上下文精度 0.480；5 个「失败」全是评测规则误报 |
 | 2026-12-19 | 完成 4.3：回归测试脚本 + 基线 + 容忍度；PASS/REGRESSION 双向验证通过 |
 | 2026-12-19 | 完成 4.4：Langfuse v2 自托管 + Java HTTP ingestion 埋点（0 新依赖）；trace/span/generation 实测打点成功 |
+| 2026-12-19 | 完成 4.5：语义缓存（阈值 0.99，命中 8409ms→132ms/0 token）+ 模型分级路由（回归抓到推理模型截断问题，最终默认关闭）；回归 PASS |
+| 2026-12-19 | 完成 4.6：llama.cpp + Qwen2.5-3B Q4 本地部署（不设 API key 可跑）；faith 0.867 vs 云端 1.000、28.4s/题 |
+| 2026-12-19 | 新增本地大模型纯聊天页 `/chat`（直连 llama-server :8003，SSE 流式、多轮、可调参数） |
+| 2026-12-19 | 容器化：docker compose 5 服务（db/embed/rerank/llm/rag）+ 3 个 Dockerfile；地址可配；实测 `/api/ask` 通 |
 
 ### 模型基准（2026-12-06 实测，CPU 推理）
 

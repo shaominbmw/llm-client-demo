@@ -5,9 +5,11 @@
 # ============================================================
 
 llm:
-  # 默认用哪家：deepseek / qwen / zhipu / kimi
+  # 默认用哪家：deepseek / local / qwen / zhipu / kimi
   # 约定：日常开发和演示统一用 deepseek，除非遇到特定场景（如需要推理模型、做多厂商对比）
-  default: deepseek
+  # 4.6 私有化验证后：默认切到本地 llama.cpp（Qwen2.5-3B Q4，:8003）
+  # 切回云端：设 LLM_DEFAULT=deepseek（不用改这行）
+  default: local
 
   providers:
 
@@ -49,6 +51,18 @@ llm:
       model: moonshot-v1-8k
       api-key: ${MOONSHOT_API_KEY}
       timeout-seconds: 120
+
+    # ---------- 本地 llama.cpp（4.6 私有化部署）----------
+    # 模型：Qwen2.5-3B-Instruct Q4_K_M（GGUF 4 位量化，约 2GB）
+    # 启动：llama-server.exe -m <gguf> --host 127.0.0.1 --port 8003 -c 4096 -t 8
+    # api-key：本地服务不校验，写个占位即可（不是密钥）
+    # 切回云端：设 LLM_DEFAULT=deepseek
+    local:
+      # 容器里用 LOCAL_LLM_BASE_URL=http://llm:8003/v1；本机默认 127.0.0.1
+      base-url: ${LOCAL_LLM_BASE_URL:-http://127.0.0.1:8003/v1}
+      model: qwen2.5-3b
+      api-key: local-dummy
+      timeout-seconds: 300
 
     # ---------- 追加新厂商：照抄下面这段，改 4 个值即可 ----------
     # doubao:

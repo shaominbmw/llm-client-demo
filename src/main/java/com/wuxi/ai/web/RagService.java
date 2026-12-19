@@ -10,6 +10,7 @@ import com.wuxi.ai.llm.Msg;
 import com.wuxi.ai.llm.PromptTemplate;
 import com.wuxi.ai.obs.LangfuseTracer;
 import com.wuxi.ai.rag.Embedder;
+import com.wuxi.ai.rag.SemanticCache;
 import com.wuxi.ai.rag.HttpReranker;
 import com.wuxi.ai.rag.HybridSearcher;
 import com.wuxi.ai.rag.OpenAiCompatibleEmbedder;
@@ -94,6 +95,14 @@ public final class RagService implements AutoCloseable {
     /** 可观测性：没配 LANGFUSE_* 环境变量时为 null（不埋点） */
     private final LangfuseTracer tracer;
 
+    /** 4.5 语义缓存（默认开；RAG_CACHE_ENABLED=false 可关） */
+    private final SemanticCache cache;
+
+    /** 4.5 模型分级路由：高置信走便宜模型，低置信走强模型（RAG_ROUTING=off 可关） */
+    private final boolean routing;
+    private final String cheapModel;
+    private final String strongModel;
+
     /**
      * 最近一次 ask() 拼出来的完整上下文（就是喂给模型的【参考资料】原文）。
      * 供评测用——AskResponse.sources 里的 snippet 只有 160 字，判忠实度不够。
@@ -116,6 +125,23 @@ public final class RagService implements AutoCloseable {
 
         // 观测是可选的：没配 key 就是 null，不影响主流程
         this.tracer = LangfuseTracer.fromEnv();
+
+        // 4.5 成本优化（都可用环境变量关掉）
+        // 阈值 0.99：实测 0.95 会把「上方留多少空间」和「两侧留多少空间」（相似度 0.9504）误判成同题——
+        // 宁可只命中标点/大小写/空格的微差，也不能串题。依据见 SemanticCache 注释。
+        boolean cacheEnabled = !"false".equalsIgnoreCase(env("RAG_CACHE_ENABLED", "true"));
+        this.cache = cacheEnabled
+                ? new SemanticCache(Double.parseDouble(env("RAG_CACHE_THRESHOLD", "0.99")),
+                                    Integer.parseInt(env("RAG_CACHE_SIZE", "200")))
+                : null;
+        // 4.5 模型分级路由：**默认关闭**。
+        // 实测：按 topScore 把低置信题路由到 deepseek-v4-pro（推理模型）后，4.3 回归抓到了
+        // 回归——faithfulness 0.999 → 0.967。原因是思考过程也占 maxTokens：预算 1200 时
+        // 4 道题的答案只剩思考、正文被截断；调到 4000 后恢复 3 道，EC3-P08 仍截断。
+        // 要开启：RAG_ROUTING=on，同时调 RAG_STRONG_MAX_TOKENS，并先跑一遍回归。
+        this.routing = !"off".equalsIgnoreCase(env("RAG_ROUTING", "off"));
+        this.cheapModel = env("RAG_MODEL_CHEAP", "deepseek-flash");
+        this.strongModel = env("RAG_MODEL_STRONG", "deepseek-v4-pro");
 
         this.template = PromptTemplate.create()
                 .role("""
@@ -164,8 +190,22 @@ public final class RagService implements AutoCloseable {
 
         // ① 向量化
         long t0 = System.currentTimeMillis();
-        embedder.embed(question);
+        float[] queryVector = embedder.embed(question);
         long embedMs = System.currentTimeMillis() - t0;
+
+        // ①.5 语义缓存（4.5）：问过/几乎一样的直接返回，省掉召回+精排+模型
+        //     阈值 0.95 的来由见 SemanticCache 注释（J1 vs J2 相似度 0.9137，绝不能当同题）
+        if (cache != null) {
+            var hit = cache.find(queryVector);
+            if (hit.isPresent()) {
+                AskResponse cached = hit.get().response();
+                AskResponse result = new AskResponse(cached.answer(), cached.sources(), cached.answered(),
+                        cached.refused(), cached.confidence(), cached.topScore(), cached.warning(),
+                        cached.reranked(), embedMs, 0, 0, 0, 0, true, cached.model());
+                trace(question, result, null, 0, 0, "");
+                return result;
+            }
+        }
 
         // ② 召回 + 精排
         RetrievalPipeline.Outcome outcome;
@@ -182,10 +222,12 @@ public final class RagService implements AutoCloseable {
 
         List<RetrievalPipeline.Candidate> candidates = outcome.candidates();
         if (candidates.isEmpty()) {
-            return new AskResponse(
+            AskResponse empty = new AskResponse(
                     "知识库中还没有内容。请先运行 RagIndexDemo 建立索引。",
                     List.of(), false, true, "none", 0, null, reranked,
-                    embedMs, searchMs, rerankMs, 0, 0);
+                    embedMs, searchMs, rerankMs, 0, 0, false, null);
+            trace(question, empty, null, 0, 0, "");
+            return empty;
         }
 
         int limit = Math.max(1, Math.min(topK, candidates.size()));
@@ -199,7 +241,7 @@ public final class RagService implements AutoCloseable {
                     "知识库中没有找到与这个问题相关的内容。\n"
                             + "我目前只掌握埃夫特机器人的使用维护手册，无法回答这类问题。",
                     List.of(), false, true, "none", round(topScore), null, reranked,
-                    embedMs, searchMs, rerankMs, 0, 0);
+                    embedMs, searchMs, rerankMs, 0, 0, false, null);
             trace(question, result, null, 0, 0, "");
             return result;
         }
@@ -232,13 +274,21 @@ public final class RagService implements AutoCloseable {
         messages.add(Msg.user("【参考资料】\n" + context + "\n【问题】" + question));
 
         long t2 = System.currentTimeMillis();
+        // 4.5 模型分级路由：高置信（topScore >= 0.7）走便宜模型，低置信走强模型
+        String model = routing ? (topScore >= HIGH_CONFIDENCE ? cheapModel : strongModel) : null;
+        // ⚠️ 强模型（deepseek-v4-pro）是推理模型：思考过程也占 maxTokens。
+        //    预算还按 1200 时，4 道低置信题只剩下思考、正文被截断——4.3 回归当场抓到
+        //    （faithfulness 0.999 → 0.967）。所以强模型单独给更大的预算。
+        int maxTokens = (routing && topScore < HIGH_CONFIDENCE)
+                ? Integer.parseInt(env("RAG_STRONG_MAX_TOKENS", "4000"))
+                : 1200;
         LlmResponse resp;
         try {
-            resp = llm.chat(new LlmRequest(null, null, messages, 0.1, 1200));
+            resp = llm.chat(new LlmRequest(null, model, messages, 0.1, maxTokens));
         } catch (LlmException e) {
             AskResponse failed = new AskResponse("模型调用失败：" + e.getMessage(),
                     sources, false, false, confidence, round(topScore), null, reranked,
-                    embedMs, searchMs, rerankMs, 0, 0);
+                    embedMs, searchMs, rerankMs, 0, 0, false, null);
             trace(question, failed, null, 0, 0, context.toString());
             return failed;
         }
@@ -261,9 +311,17 @@ public final class RagService implements AutoCloseable {
 
         AskResponse result = new AskResponse(answer, sources, answered, false, confidence,
                 round(topScore), warning, reranked,
-                embedMs, searchMs, rerankMs, llmMs, resp.totalTokens());
+                embedMs, searchMs, rerankMs, llmMs, resp.totalTokens(), false, resp.model());
+        if (cache != null) {
+            cache.put(question, queryVector, result);
+        }
         trace(question, result, resp.model(), resp.promptTokens(), resp.completionTokens(), context.toString());
         return result;
+    }
+
+    private static String env(String name, String defaultValue) {
+        String v = System.getenv(name);
+        return v == null || v.isBlank() ? defaultValue : v;
     }
 
     private void trace(String question, AskResponse result, String model,

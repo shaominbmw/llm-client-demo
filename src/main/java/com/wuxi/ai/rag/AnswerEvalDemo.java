@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.wuxi.ai.llm.JsonExtractor;
 import com.wuxi.ai.llm.LlmClient;
+import com.wuxi.ai.llm.LlmClientRegistry;
+import com.wuxi.ai.llm.LlmConfig;
 import com.wuxi.ai.llm.LlmRequest;
 import com.wuxi.ai.llm.LlmResponse;
 import com.wuxi.ai.llm.Msg;
@@ -79,11 +81,14 @@ public final class AnswerEvalDemo {
 
         System.out.println("==== 4.2 答案级评测 ====");
         System.out.println("金标集: " + GOLDEN + "，共 " + cases.size() + " 题");
-        System.out.println("裁判模型: 与生成同一个 DeepSeek（temperature=0）");
+        System.out.println("裁判模型: DeepSeek（provider=deepseek, temperature=0）——生成可以是本地模型，裁判仍用云端");
         System.out.println();
 
         try (RagService service = new RagService()) {
-            LlmClient judge = service.llm();
+            // ⚠️ 裁判必须显式用 deepseek provider，不能跟生成走默认 provider。
+            //    4.6 用 LLM_DEFAULT=local 测本地模型时，第一版 judge=service.llm() 把裁判
+            //    也换成了本地 3B（判得一塌糊涂，全 0）——本地生成必须配云端裁判才能对比。
+            LlmClient judge = LlmClientRegistry.from(LlmConfig.load()).resolve("deepseek");
 
             int judged = 0;
             double sumFaith = 0, sumRel = 0, sumPrec = 0;
