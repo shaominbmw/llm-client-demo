@@ -1,0 +1,31 @@
+{
+  "updatedAt": "2026-12-19",
+  "note": "回归基线：来自 4.1 一轮 + 4.2 两轮实测。tolerance 是允许的下降幅度；当前值 < 基准 - tolerance 判为回归。容忍度根据两轮实测的波动设定（4.2 两轮：faith 0.997→1.000、rel 0.972→0.967、prec 0.480→0.490）。",
+  "retrieval": {
+    "hit1": 0.711,
+    "hit3": 0.947,
+    "hit5": 1.0,
+    "mrr": 0.832,
+    "avgMs": 6042,
+    "tolerance": {
+      "hit1": 0.06,
+      "hit3": 0.04,
+      "hit5": 0.02,
+      "mrr": 0.04
+    }
+  },
+  "answer": {
+    "faithfulness": 0.9985,
+    "answerRelevance": 0.9695,
+    "contextPrecision": 0.485,
+    "markerHit": 0.8875,
+    "refusalCorrect": 0.75,
+    "tolerance": {
+      "faithfulness": 0.03,
+      "answerRelevance": 0.04,
+      "contextPrecision": 0.05,
+      "markerHit": 0.08,
+      "refusalCorrect": 0.25
+    }
+  }
+}

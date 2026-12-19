@@ -90,6 +90,9 @@ public final class GoldenEvalDemo {
             Map<String, int[]> byCategory = new LinkedHashMap<>();   // category -> [hit1, hit3, hit5, total]
             List<String> misses = new ArrayList<>();
             long totalMs = 0;
+            List<Map<String, Object>> details = new ArrayList<>();
+            int multiCovered = 0;
+            int refusalBlockedCount = 0;
 
             System.out.println("── 检索题（Hit@K / MRR）──");
             for (Case c : evalCases) {
@@ -100,6 +103,13 @@ public final class GoldenEvalDemo {
                 String[] docs = cands.stream().map(x -> x.hit().docId()).toArray(String[]::new);
 
                 int rank = findRank(contents, docs, c.doc(), c.markers());
+
+                Map<String, Object> detail = new LinkedHashMap<>();
+                detail.put("id", c.id());
+                detail.put("category", c.category());
+                detail.put("question", c.question());
+                detail.put("rank", rank);
+                details.add(detail);
 
                 if (rank == 1) hit1++;
                 if (rank >= 1 && rank <= 3) hit3++;
@@ -153,7 +163,6 @@ public final class GoldenEvalDemo {
             if (!multiCases.isEmpty()) {
                 System.out.println();
                 System.out.println("── 跨文档题（top-5 需覆盖所有期望文档）──");
-                int covered = 0;
                 for (Case c : multiCases) {
                     RetrievalPipeline.Outcome o = pipeline.retrieveDetailed(c.question());
                     List<RetrievalPipeline.Candidate> cands = o.candidates();
@@ -174,30 +183,54 @@ public final class GoldenEvalDemo {
                     // 注意：不能写成 "worst = 0" 然后被后面的文档改回 1——
                     // 那会让"缺一个文档"被误报成覆盖（第一版就踩了这个坑）
                     boolean ok = !anyMissing;
-                    if (ok) covered++;
+                    if (ok) multiCovered++;
                     System.out.printf("  %-6s %-40s %s  %s%n",
                             c.id(), c.question(), ok ? "✅ 覆盖" : "❌ 未覆盖", detail.toString().trim());
                 }
-                System.out.printf("  覆盖率: %d/%d%n", covered, multiCases.size());
+                System.out.printf("  覆盖率: %d/%d%n", multiCovered, multiCases.size());
             }
 
             // 拒答题
             if (!refusalCases.isEmpty()) {
                 System.out.println();
                 System.out.println("── 拒答题（应拒答）──");
-                int blocked = 0;
                 for (Case c : refusalCases) {
                     RetrievalPipeline.Outcome o = pipeline.retrieveDetailed(c.question());
                     double top = o.candidates().isEmpty() ? 0 : o.candidates().get(0).rerankScore();
                     boolean wouldRefuse = top < REFUSE_THRESHOLD;
-                    if (wouldRefuse) blocked++;
+                    if (wouldRefuse) refusalBlockedCount++;
                     System.out.printf("  %-6s %.4f  %s  %s%n",
                             c.id(), top, wouldRefuse ? "✅ 阈值拦下" : "⚠ 放给模型判断", c.question());
                 }
                 System.out.printf("  阈值拦截率: %d/%d (%.0f%%)；其余靠 prompt 约束兜底%n",
-                        blocked, refusalCases.size(), blocked * 100.0 / refusalCases.size());
+                        refusalBlockedCount, refusalCases.size(), refusalBlockedCount * 100.0 / refusalCases.size());
             }
+
+            // 结构化输出，供回归对比用（4.3）
+            Map<String, Object> summary = new LinkedHashMap<>();
+            summary.put("n", n);
+            summary.put("hit1", n > 0 ? round(hit1 * 1.0 / n) : null);
+            summary.put("hit3", n > 0 ? round(hit3 * 1.0 / n) : null);
+            summary.put("hit5", n > 0 ? round(hit5 * 1.0 / n) : null);
+            summary.put("mrr", n > 0 ? round(mrr / n) : null);
+            summary.put("hit1Count", hit1 + "/" + n);
+            summary.put("hit3Count", hit3 + "/" + n);
+            summary.put("hit5Count", hit5 + "/" + n);
+            summary.put("avgMs", n > 0 ? Math.round(totalMs * 1.0 / n) : null);
+            summary.put("multiCovered", multiCovered + "/" + multiCases.size());
+            summary.put("refusalBlocked", refusalBlockedCount + "/" + refusalCases.size());
+            Map<String, Object> out = new LinkedHashMap<>();
+            out.put("generatedAt", java.time.OffsetDateTime.now().toString());
+            out.put("summary", summary);
+            out.put("cases", details);
+            JSON.writerWithDefaultPrettyPrinter()
+                    .writeValue(Path.of("target/golden-eval.json").toFile(), out);
+            System.out.println("  → 结构化结果写到 target/golden-eval.json");
         }
+    }
+
+    private static double round(double v) {
+        return Math.round(v * 1000) / 1000.0;
     }
 
     /** 返回第一个「文档匹配 + 含任一标记」的排名（1 起），没有返回 0 */
