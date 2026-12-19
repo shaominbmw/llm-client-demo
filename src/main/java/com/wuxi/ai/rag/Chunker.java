@@ -1,5 +1,9 @@
 package com.wuxi.ai.rag;
 
+
+import com.wuxi.ai.model.Chunk;
+import com.wuxi.ai.model.Page;
+import com.wuxi.ai.model.SourceDocument;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;

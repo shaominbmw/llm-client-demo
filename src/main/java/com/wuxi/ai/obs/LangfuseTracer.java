@@ -1,8 +1,8 @@
 package com.wuxi.ai.obs;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.wuxi.ai.web.AskResponse;
-import com.wuxi.ai.web.Source;
+import com.wuxi.ai.model.AskResponse;
+import com.wuxi.ai.model.Source;
 
 import java.net.URI;
 import java.net.http.HttpClient;

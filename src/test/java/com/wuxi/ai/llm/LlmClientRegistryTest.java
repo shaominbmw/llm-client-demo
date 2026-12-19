@@ -1,5 +1,7 @@
 package com.wuxi.ai.llm;
 
+
+import com.wuxi.ai.model.Chunk;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpExchange;

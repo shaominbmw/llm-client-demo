@@ -83,14 +83,14 @@ export DEEPSEEK_API_KEY=sk-xxxxxxxx
 ### 3. 运行
 
 ```bash
-# 非流式
-mvn -q compile exec:java
+# 启动后端应用（Spring Boot）
+mvn spring-boot:run
 
-# 流式（打字机效果 + TTFT 统计）
-mvn -q compile exec:java -Dexec.mainClass=com.wuxi.ai.llm.DemoStream
+# Demo 已移到 src/test/java，跑法加 classpathScope=test：
+mvn -q test-compile exec:java -Dexec.mainClass=com.wuxi.ai.llm.DemoStream -Dexec.classpathScope=test
 
 # 指定厂商（默认取自 llm.yaml 的 llm.default）
-mvn -q compile exec:java -Dexec.args=qwen
+mvn -q test-compile exec:java -Dexec.mainClass=com.wuxi.ai.llm.Demo -Dexec.classpathScope=test -Dexec.args=qwen
 ```
 
 输出示例：

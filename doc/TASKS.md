@@ -15,16 +15,16 @@
 | **第 2 层** | RAG | **8 / 8** ✅ |
 | **第 3 层** | Agent 与编排 | **6 / 6** ✅ |
 | **第 4 层** | 工程化 | **6 / 7** 🟡 |
-| **第 5 层** | 交付能力 | 0 / 4 |
+| **第 5 层** | 交付能力 | **1 / 4** 🟡 |
 | **非技术** | 作品集 / 面试 / 客户 | 2 / 7 |
-| **合计** | | **29 / 39** |
+| **合计** | | **30 / 39** |
 
 ```
 第1层 ████████████████████ 100% ✅
 第2层 ████████████████████ 100% ✅
 第3层 ████████████████████ 100% ✅
 第4层 █████████████████░░░  86%
-第5层 ░░░░░░░░░░░░░░░░░░░░   0%
+第5层 █████░░░░░░░░░░░░░░░  25%
 ```
 
 ---
@@ -358,7 +358,16 @@
 
 ## 第 5 层｜交付能力
 
-- [ ] 5.1 前端（Next.js 模板 + AI 辅助）
+- [x] 5.1 前端（Vue3 + Vite + Element Plus）✅ 2026-12-19
+      独立目录 `D:\AI学习\Demo\AiWeb`（与 `AiTest` 同级）。
+      菜单：**知识库管理**（PDF 导入 / 文档列表 / 删除）、**小助手问答**
+      （答案 + 置信度 + topScore + tokens + 引用来源）。
+      后端新增：`GET /api/kb/documents`、`POST /api/kb/import`（multipart）、
+      `DELETE /api/kb/documents/{id}`；`RagServer` 加了 CORS。
+      导入流程复用 `RagIndexDemo`（解析→切分→抽图→表格 chunk→向量化→入库）。
+      实测：41 页 PDF → 87 chunks / 66.7s；删除后 chunks 回到 465。
+      上传的 PDF 存 `data/kb`（compose 挂到 `/app/data/kb`）。
+      Vite dev 用 proxy `/api` → 8080。
 - [ ] 5.2 Docker Compose 一键部署
 - [ ] 5.3 企业微信 / 钉钉机器人集成
 - [ ] 5.4 一页纸方案 PPT + 操作手册
@@ -443,6 +452,11 @@
 | 2026-12-19 | 完成 4.6：llama.cpp + Qwen2.5-3B Q4 本地部署（不设 API key 可跑）；faith 0.867 vs 云端 1.000、28.4s/题 |
 | 2026-12-19 | 新增本地大模型纯聊天页 `/chat`（直连 llama-server :8003，SSE 流式、多轮、可调参数） |
 | 2026-12-19 | 容器化：docker compose 5 服务（db/embed/rerank/llm/rag）+ 3 个 Dockerfile；地址可配；实测 `/api/ask` 通 |
+| 2026-12-19 | 5.1 前端（Vue3）：知识库管理（PDF 导入/删除）+ 小助手问答；后端新增 `/api/kb/*` |
+| 2026-12-19 | 后端重构：分层（controller/service/repository/model）+ 32 个 demo 移到 src/test/java；构建/测试通过；详见 `doc/architecture.md` |
+| 2026-12-19 | 再梳理：新增 `Application` 入口 + `web`（ApiServer/HttpSupport）；controller 拆成 Ask/Kb/Health/Page 四个；删除 `RagServer` |
+| 2026-12-19 | controller 改成 REST 风格：web.Router（方法+路径匹配、`{id}` 路径参数、404/405）；KbController 拆成 list/delete/importPdf 三个方法 |
+| 2026-12-19 | 迁移 **Spring Boot 3.4.2**：`@RestController`/`@GetMapping`/`@PostMapping`/`@DeleteMapping`、`@RequestBody`、`@PathVariable`、`MultipartFile`；手写 web 包删除；静态页移 static；application.yml；可执行 jar；容器改 `java -jar` |
 
 ### 模型基准（2026-12-06 实测，CPU 推理）
 

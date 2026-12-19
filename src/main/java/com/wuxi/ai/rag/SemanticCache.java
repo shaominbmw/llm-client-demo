@@ -1,6 +1,6 @@
 package com.wuxi.ai.rag;
 
-import com.wuxi.ai.web.AskResponse;
+import com.wuxi.ai.model.AskResponse;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;

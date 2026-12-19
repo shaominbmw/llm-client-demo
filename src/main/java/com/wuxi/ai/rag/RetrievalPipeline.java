@@ -1,5 +1,8 @@
 package com.wuxi.ai.rag;
 
+
+import com.wuxi.ai.model.Chunk;
+import com.wuxi.ai.repository.PgVectorStore;
 import java.util.ArrayList;
 import java.util.List;
 

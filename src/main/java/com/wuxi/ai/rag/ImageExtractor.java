@@ -1,5 +1,7 @@
 package com.wuxi.ai.rag;
 
+
+import com.wuxi.ai.model.Page;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.cos.COSName;
 import org.apache.pdfbox.pdmodel.PDDocument;

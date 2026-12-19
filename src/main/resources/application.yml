@@ -1,0 +1,13 @@
+server:
+  port: 8080
+
+spring:
+  servlet:
+    multipart:
+      # 手册 PDF 有几 MB 到十几 MB（默认只有 1MB/10MB）
+      max-file-size: 100MB
+      max-request-size: 100MB
+
+logging:
+  level:
+    root: INFO

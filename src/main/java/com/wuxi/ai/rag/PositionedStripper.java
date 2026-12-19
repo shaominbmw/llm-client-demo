@@ -1,5 +1,7 @@
 package com.wuxi.ai.rag;
 
+
+import com.wuxi.ai.model.Page;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.text.PDFTextStripper;
 import org.apache.pdfbox.text.TextPosition;

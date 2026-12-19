@@ -4,6 +4,13 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
 
+    <parent>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-parent</artifactId>
+        <version>3.4.2</version>
+        <relativePath/>
+    </parent>
+
     <groupId>com.wuxi.ai</groupId>
     <artifactId>llm-client-demo</artifactId>
     <version>1.0.0</version>
@@ -18,15 +25,15 @@
         <postgresql.version>42.7.9</postgresql.version>
         <langchain4j.version>1.24.1</langchain4j.version>
 
-        <!-- 默认运行 Demo；想跑别的传 -Dexec.mainClass=... -->
-        <exec.mainClass>com.wuxi.ai.llm.Demo</exec.mainClass>
+        <!-- 默认入口：后端应用（Application）；Demo 在 src/test/java，跑法见 README -->
+        <exec.mainClass>com.wuxi.ai.Application</exec.mainClass>
     </properties>
 
     <dependencies>
+        <!-- Spring Boot Web：@RestController / @GetMapping / @PostMapping / 内嵌 Tomcat / MultipartFile -->
         <dependency>
-            <groupId>com.fasterxml.jackson.core</groupId>
-            <artifactId>jackson-databind</artifactId>
-            <version>${jackson.version}</version>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-web</artifactId>
         </dependency>
 
         <!-- YAML 解析 -->
@@ -71,7 +78,13 @@
     </dependencies>
 
     <build>
+        <!-- 打成可执行 jar：target/app.jar（compose 里 COPY build/app.jar） -->
+        <finalName>app</finalName>
         <plugins>
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+            </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>

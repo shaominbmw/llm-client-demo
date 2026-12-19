@@ -54,14 +54,14 @@ if (-not $UseExisting) {
     Push-Location $root
     try {
         Write-Host '== compiling =='
-        & $mvn -B -q compile *> 'target\regression-compile.log'
+        & $mvn -B -q test-compile *> 'target\regression-compile.log'
         if ($LASTEXITCODE -ne 0) { Write-Host "compile failed, exit=$LASTEXITCODE"; exit 2 }
         Write-Host '== running GoldenEvalDemo (retrieval) =='
-        & $mvn -B -q exec:java '-Dexec.mainClass=com.wuxi.ai.rag.GoldenEvalDemo' *> 'target\regression-golden.log'
+        & $mvn -B -q exec:java '-Dexec.mainClass=com.wuxi.ai.rag.GoldenEvalDemo' '-Dexec.classpathScope=test' *> 'target\regression-golden.log'
         if ($LASTEXITCODE -ne 0) { Write-Host "GoldenEvalDemo failed, exit=$LASTEXITCODE"; exit 2 }
         if (-not $SkipAnswer) {
             Write-Host '== running AnswerEvalDemo (answer quality) =='
-            & $mvn -B -q exec:java '-Dexec.mainClass=com.wuxi.ai.rag.AnswerEvalDemo' *> 'target\regression-answer.log'
+            & $mvn -B -q exec:java '-Dexec.mainClass=com.wuxi.ai.rag.AnswerEvalDemo' '-Dexec.classpathScope=test' *> 'target\regression-answer.log'
             if ($LASTEXITCODE -ne 0) { Write-Host "AnswerEvalDemo failed, exit=$LASTEXITCODE"; exit 2 }
         }
     } finally {

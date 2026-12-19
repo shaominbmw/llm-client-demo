@@ -3,10 +3,9 @@
 ## 一条命令起全套
 
 ```powershell
-# 1. 准备 Java 构建产物（镜像里只放 classes + 依赖 jar）
-mvn -q compile
-mvn -q dependency:copy-dependencies -DoutputDirectory=deploy/docker/rag/build/lib
-Copy-Item -Recurse -Force target\classes deploy\docker\rag\build\classes
+# 1. 准备 Java 构建产物（Spring Boot 可执行 jar，约 31MB）
+mvn -q -DskipTests package
+Copy-Item -Force target\app.jar deploy\docker\rag\build\app.jar
 
 # 2. 模型放好（D:\AI学习\Tools\models\...）——compose 用相对路径挂载
 #    models\models\BAAI--bge-m3\snapshots\master               → embed
@@ -33,7 +32,7 @@ docker compose -f deploy/docker/docker-compose.yml ps
 | embed | 自建 python:3.11-slim | 8001 | 679MB | bge-m3 |
 | rerank | 同上（同一镜像） | 8002 | 742MB | bge-reranker-v2-m3 |
 | llm | 自建 debian:bookworm-slim + llama.cpp | 8003 | 2.25GB | Qwen2.5-3B Q4 |
-| rag | 自建 eclipse-temurin:21-jre | 8080 | 130MB | RagServer（Java） |
+| rag | 自建 eclipse-temurin:21-jre | 8080 | 130MB | Java 应用（入口 `com.wuxi.ai.Application`） |
 
 **合计约 3.8GB**（比宿主机跑三个 Python/JVM 进程还省）。
 

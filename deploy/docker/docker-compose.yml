@@ -66,6 +66,9 @@ services:
       PG_PASSWORD: postgres
       LOCAL_LLM_BASE_URL: http://llm:8003/v1
       LLM_DEFAULT: local
+    volumes:
+      # 上传的 PDF 存这里（容器内 /app/data/kb；KB_DIR 默认就是这个）
+      - "../../data/kb:/app/data/kb"
     ports:
       - "8080:8080"
     depends_on:
